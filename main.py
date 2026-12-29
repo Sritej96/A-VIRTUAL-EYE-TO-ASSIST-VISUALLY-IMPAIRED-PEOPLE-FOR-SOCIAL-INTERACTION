@@ -1,13 +1,17 @@
+
 from kivy.app import App
 from kivy.uix.button import Button
+from kivy.clock import Clock
+
 import speech_recognition as sr
+import threading
 
 from DT.date import date
 from DT.time import tiMe
 from orbanalysis import currency_detection
 from execution_code import facerecognition
 from tts.announce import announcer
-from DT.date import date
+
 
 class VirtualEye(App):
 
@@ -16,98 +20,111 @@ class VirtualEye(App):
         btn = Button(
             text="Start Program",
             font_size="20sp",
-            background_color=(1,1,1,1),
-            color=(1,1,0,1),
-            size=(32,32),
-            size_hint=(.2,.2),
-            pos=(300,250)
+            background_color=(0.1, 0.4, 0.8, 1),
+            color=(1, 1, 1, 1),
+            size_hint=(0.5, 0.2),
+            pos_hint={"center_x": 0.5, "center_y": 0.5}
         )
 
         btn.bind(on_press=self.callback)
 
         return btn
 
-    def callback(self,event):
+    def callback(self, event):
 
-        r=sr.Recognizer()
+        event.disabled = True
 
-        with sr.Microphone() as source:
+        threading.Thread(
+            target=self.listen_command,
+            daemon=True
+        ).start()
 
-            announcer("Please say something")
+    def listen_command(self):
 
-            print("Listening...")
+        try:
 
-            r.adjust_for_ambient_noise(source)
+            r = sr.Recognizer()
 
-            try:
-                audio=r.listen(source,timeout=5,phrase_time_limit=5)
+            with sr.Microphone() as source:
 
-                captures_str=r.recognize_google(audio).lower()
+                announcer("Please say something")
 
-                print("RECOGNIZED:",captures_str)
+                print("Listening...")
 
-            except sr.WaitTimeoutError:
+                r.adjust_for_ambient_noise(
+                    source,
+                    duration=1
+                )
 
-                announcer("I did not hear anything")
-                return
+                audio = r.listen(
+                    source,
+                    timeout=5,
+                    phrase_time_limit=5
+                )
 
-            except sr.UnknownValueError:
+            captures_str = r.recognize_google(
+                audio
+            ).lower()
 
-                announcer("Please try again")
-                return
+            print("RECOGNIZED:", captures_str)
 
-            except sr.RequestError:
+            if "date" in captures_str:
 
-                announcer("Speech service is unavailable")
-                return
+                print("DATE COMMAND DETECTED")
+                date()
 
-            except Exception as e:
+            elif "time" in captures_str:
 
-                print("Speech Error:",e)
-                announcer("Please try again")
-                return
+                print("TIME COMMAND DETECTED")
+                tiMe()
+
+            elif any(word in captures_str for word in
+                     ["currency", "denomination", "note", "money"]):
+
+                print("CURRENCY COMMAND DETECTED")
+                currency_detection()
+
+            elif any(word in captures_str for word in
+                     ["person", "who is this", "recognize"]):
+
+                print("PERSON COMMAND DETECTED")
+                facerecognition()
+
+            else:
+
+                print("COMMAND NOT RECOGNIZED")
+                announcer(
+                    "Command not recognized. Please try again"
+                )
+
+        except sr.WaitTimeoutError:
+
+            announcer("I did not hear anything")
+
+        except sr.UnknownValueError:
+
+            announcer("Please try again")
+
+        except sr.RequestError:
+
+            announcer("Speech service is unavailable")
+
+        except Exception as e:
+
+            print("ERROR:", e)
+            announcer("Something went wrong")
+
+        finally:
+
+            Clock.schedule_once(
+                self.enable_button
+            )
+
+    def enable_button(self, dt):
+
+        self.root.disabled = False
 
 
-        if "date" in captures_str:
-
-            print("DATE COMMAND DETECTED")
-
-            date()
-
-
-        elif "time" in captures_str:
-
-            print("TIME COMMAND DETECTED")
-
-            tiMe()
-
-
-        elif (
-            "currency" in captures_str
-            or "denomination" in captures_str
-            or "note" in captures_str
-        ):
-
-            print("CURRENCY COMMAND DETECTED")
-
-            currency_detection()
-
-
-
-        elif "person" in captures_str:
-
-            print("PERSON COMMAND DETECTED")
-
-            facerecognition()
-
-
-        else:
-
-            print("COMMAND NOT RECOGNIZED")
-
-            announcer("Command not recognized. Please try again")
-
-
-if __name__=="__main__":
+if __name__ == "__main__":
 
     VirtualEye().run()
